@@ -25,6 +25,7 @@ const spend = (kind, n = 1) => {
   return true;
 };
 const origins = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const app = express();
 app.set('trust proxy', 1);
@@ -82,11 +83,13 @@ async function callGeminiModel(model, text, system) {
 
 async function askModel(text, system = SYSTEM) {
   if (GEMINI_API_KEY) {
-    const candidates = [GEMINI_MODEL, 'gemini-3.8-flash', 'gemini-3.5-flash-lite'].filter((v, i, a) => v && a.indexOf(v) === i);
+    const models = [GEMINI_MODEL, 'gemini-3.8-flash', 'gemini-3.5-flash-lite'].filter((v, i, a) => v && a.indexOf(v) === i);
+    const candidates = [...models, ...models];
     let r = null;
-    for (const model of candidates) {
-      r = await callGeminiModel(model, text, system);
-      if (r.status !== 404) break;
+    for (let idx = 0; idx < candidates.length; idx++) {
+      r = await callGeminiModel(candidates[idx], text, system);
+      if (r.ok || (r.status !== 404 && r.status !== 503)) break;
+      if (idx < candidates.length - 1) await sleep(800);
     }
     if (!r || !r.ok) throw new Error('gemini ' + (r ? r.status : 'network'));
     return (await r.json()).candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '[]';
